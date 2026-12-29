@@ -2,15 +2,17 @@
   "name": "ladybirdstatus",
   "private": true,
   "version": "0.0.1",
-  "homepage": "https://ladybirdstatus.williamfinken.com",
+  "homepage": "https://ladybirdstats.williamfinken.com",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "test": "vitest run",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/hanken-grotesk": "^6.0.1",
     "lucide-react": "^0.577.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
@@ -29,6 +31,7 @@
     "tailwindcss": "^4.2.1",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.48.0",
-    "vite": "^7.3.1"
+    "vite": "^7.3.1",
+    "vitest": "^4.1.12"
   }
 }
