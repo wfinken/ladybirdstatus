@@ -1,6 +1,9 @@
-export type VisualStyle = 'nebula' | 'shadcn' | 'yaru' | 'tui' | 'macos' | 'industrial' | 'paper';
+import type { EngineId } from '../lib/wpt';
+
+export type VisualStyle = 'standard' | 'nebula' | 'shadcn' | 'yaru' | 'tui' | 'macos' | 'industrial' | 'paper';
 
 export type PaletteId =
+  | 'ladybird'
   | 'violet-slate'
   | 'neutral-zinc'
   | 'yaru-warm'
@@ -132,18 +135,29 @@ export interface ThemeTokens {
     sparkUp: string;
     sparkDown: string;
   };
-  engine: Record<string, string>;
+  engine: Record<EngineId, string>;
 }
 
-export const THEME_STORAGE_KEY = 'lbstatus.theme.v2';
+export const THEME_STORAGE_KEY = 'lbstatus.theme.v3';
 
 export const DEFAULT_THEME_SELECTION: ThemeSelection = {
-  style: 'nebula',
-  palette: 'violet-slate',
+  style: 'standard',
+  palette: 'ladybird',
   mode: 'system',
 };
 
 export const STYLE_DEFINITIONS: ThemeStyleDefinition[] = [
+  {
+    id: 'standard',
+    label: 'Standard',
+    description: 'Flat, quiet surfaces that leave the color to the data.',
+    fontBody: '"Hanken Grotesk Variable", "Helvetica Neue", Arial, sans-serif',
+    fontDisplay: '"Hanken Grotesk Variable", "Helvetica Neue", Arial, sans-serif',
+    fontMono: 'ui-monospace, "SFMono-Regular", Menlo, monospace',
+    radiusBase: '0.5rem',
+    surfaceBlur: '0px',
+    panelShadow: 'none',
+  },
   {
     id: 'nebula',
     label: 'Nebula',
@@ -224,6 +238,95 @@ export const STYLE_DEFINITIONS: ThemeStyleDefinition[] = [
 ];
 
 const PALETTE_DEFINITIONS: ThemePaletteDefinition[] = [
+  {
+    id: 'ladybird',
+    label: 'Ladybird',
+    description: 'Neutral grays with a single red accent.',
+    modes: {
+      dark: {
+        uiBg: '#0e0f11',
+        uiBgGradientA: 'transparent',
+        uiBgGradientB: 'transparent',
+        uiSurface: '#17181b',
+        uiSurfaceMuted: '#1f2125',
+        uiCard: '#17181b',
+        uiCardStrong: '#1c1d21',
+        uiControlBg: '#17181b',
+        uiControlHover: '#26282d',
+        uiBorder: 'rgba(255, 255, 255, 0.1)',
+        uiBorderStrong: 'rgba(255, 255, 255, 0.24)',
+        uiText: '#f3f4f6',
+        uiTextMuted: '#b4b8c0',
+        uiTextSubtle: '#9095a0',
+        uiTextInverse: '#0e0f11',
+        uiAccent: '#ff6b84',
+        uiAccentSoft: 'rgba(255, 107, 132, 0.14)',
+        uiAccentActive: '#ff6b84',
+        uiSuccess: '#4cc38a',
+        uiSuccessSoft: 'rgba(76, 195, 138, 0.14)',
+        uiWarning: '#f0b04a',
+        uiDanger: '#ff7a6b',
+        uiInfo: '#6ea8fe',
+        chartGrid: 'rgba(255, 255, 255, 0.08)',
+        chartAxis: '#9095a0',
+        chartZero: 'rgba(255, 255, 255, 0.38)',
+        chartTooltipBg: '#26282d',
+        chartTooltipBorder: 'rgba(255, 255, 255, 0.16)',
+        chartTooltipText: '#f3f4f6',
+        chartCenterBg: '#17181b',
+        chartCenterGlow: '#c7094a',
+        chartHeatLow: '#ff5d7c',
+        chartHeatMid: '#93304a',
+        chartHeatHigh: '#2b2d32',
+        chartSeam: '#3a3d44',
+        chartLabel: '#b4b8c0',
+        chartPointStroke: '#17181b',
+        chartSparkUp: '#4cc38a',
+        chartSparkDown: '#ff7a6b',
+      },
+      light: {
+        uiBg: '#f3f4f6',
+        uiBgGradientA: 'transparent',
+        uiBgGradientB: 'transparent',
+        uiSurface: '#ffffff',
+        uiSurfaceMuted: '#eceef1',
+        uiCard: '#ffffff',
+        uiCardStrong: '#ffffff',
+        uiControlBg: '#ffffff',
+        uiControlHover: '#eceef1',
+        uiBorder: 'rgba(17, 20, 26, 0.13)',
+        uiBorderStrong: 'rgba(17, 20, 26, 0.32)',
+        uiText: '#14161a',
+        uiTextMuted: '#474c57',
+        uiTextSubtle: '#646a76',
+        uiTextInverse: '#ffffff',
+        uiAccent: '#c4143a',
+        uiAccentSoft: 'rgba(196, 20, 58, 0.09)',
+        uiAccentActive: '#c4143a',
+        uiSuccess: '#137a4b',
+        uiSuccessSoft: 'rgba(19, 122, 75, 0.1)',
+        uiWarning: '#96600a',
+        uiDanger: '#b93220',
+        uiInfo: '#1d5fc4',
+        chartGrid: 'rgba(17, 20, 26, 0.09)',
+        chartAxis: '#646a76',
+        chartZero: 'rgba(17, 20, 26, 0.42)',
+        chartTooltipBg: '#ffffff',
+        chartTooltipBorder: 'rgba(17, 20, 26, 0.16)',
+        chartTooltipText: '#14161a',
+        chartCenterBg: '#ffffff',
+        chartCenterGlow: '#c4143a',
+        chartHeatLow: '#a30d30',
+        chartHeatMid: '#ec8a9c',
+        chartHeatHigh: '#e6e8ec',
+        chartSeam: '#c9cdd4',
+        chartLabel: '#474c57',
+        chartPointStroke: '#ffffff',
+        chartSparkUp: '#137a4b',
+        chartSparkDown: '#b93220',
+      },
+    },
+  },
   {
     id: 'violet-slate',
     label: 'Violet Slate',
@@ -1294,24 +1397,27 @@ const PALETTE_DEFINITIONS: ThemePaletteDefinition[] = [
   },
 ];
 
-const ENGINE_COLORS_BY_MODE: Record<ResolvedMode, Record<string, string>> = {
+// Chosen to stay distinguishable with red-green and blue-yellow color blindness
+// (all pairs, OKLab distance >= 11). Re-check every pair before changing one.
+const ENGINE_COLORS_BY_MODE: Record<ResolvedMode, Record<EngineId, string>> = {
   dark: {
-    ladybird: '#f43f5e',
-    chrome: '#34A853',
-    edge: '#50E6FF',
-    firefox: '#FF7139',
-    safari: '#A259FF',
+    ladybird: '#c7094a',
+    chrome: '#1261c9',
+    edge: '#04a794',
+    firefox: '#d88512',
+    safari: '#bb77ed',
   },
   light: {
-    ladybird: '#be123c',
-    chrome: '#15803d',
-    edge: '#0369a1',
-    firefox: '#c2410c',
-    safari: '#6d28d9',
+    ladybird: '#f33d52',
+    chrome: '#014cb3',
+    edge: '#18a3a5',
+    firefox: '#7d4000',
+    safari: '#ac6ff7',
   },
 };
 
 const STYLE_PALETTE_COMPAT: Record<VisualStyle, PaletteId[]> = {
+  standard: ['ladybird', 'neutral-zinc', 'nord', 'tokyo-night'],
   nebula: ['violet-slate', 'neutral-zinc', 'nord', 'vampire', 'tokyo-night', 'catppuccin'],
   shadcn: ['neutral-zinc', 'violet-slate', 'nord', 'tokyo-night', 'tahoe-glass'],
   yaru: ['yaru-warm', 'neutral-zinc', 'violet-slate', 'catppuccin'],
@@ -1322,6 +1428,7 @@ const STYLE_PALETTE_COMPAT: Record<VisualStyle, PaletteId[]> = {
 };
 
 const STYLE_DEFAULT_PALETTE: Record<VisualStyle, PaletteId> = {
+  standard: 'ladybird',
   nebula: 'violet-slate',
   shadcn: 'neutral-zinc',
   yaru: 'yaru-warm',
@@ -1361,10 +1468,6 @@ export function isColorMode(value: unknown): value is ColorMode {
 
 export function getStyleDefinition(style: VisualStyle): ThemeStyleDefinition {
   return styleById[style];
-}
-
-export function getAllPalettes(): ThemePaletteDefinition[] {
-  return PALETTE_DEFINITIONS;
 }
 
 export function getPalettesForStyle(style: VisualStyle): ThemePaletteDefinition[] {
@@ -1439,6 +1542,20 @@ export function getThemeTokens(style: VisualStyle, palette: PaletteId, mode: Res
     },
     engine: ENGINE_COLORS_BY_MODE[mode],
   };
+}
+
+/** v2 saved the default for every visitor, so only a deliberate v2 choice carries over. */
+export function readStoredSelection(): ThemeSelection {
+  try {
+    const current = localStorage.getItem(THEME_STORAGE_KEY);
+    if (current) return normalizeSelection(JSON.parse(current) as Partial<ThemeSelection>);
+
+    const previous = JSON.parse(localStorage.getItem('lbstatus.theme.v2') ?? '{}') as Partial<ThemeSelection>;
+    const wasDefault = previous.style === 'nebula' && previous.palette === 'violet-slate';
+    return normalizeSelection(wasDefault ? { mode: previous.mode } : previous);
+  } catch {
+    return DEFAULT_THEME_SELECTION;
+  }
 }
 
 export function normalizeSelection(input: Partial<ThemeSelection> | null | undefined): ThemeSelection {

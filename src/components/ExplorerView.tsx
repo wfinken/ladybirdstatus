@@ -1,270 +1,173 @@
-import React, { useMemo, useState } from 'react';
-import { ChevronLeft, Folder, FileText, ExternalLink, Loader2 } from 'lucide-react';
-import { useTheme } from '../theme/useTheme';
+import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, CornerLeftUp, ExternalLink, FileText, Folder } from 'lucide-react';
+import { formatInt, formatPercent } from '../lib/format';
+import { routeHref } from '../lib/useRoute';
+import type { Route } from '../lib/useRoute';
+import { ENGINE_LABELS, ENGINES, gapToBest, ladybirdFailures, listDirectory } from '../lib/wpt';
+import type { Entry, TestTable } from '../lib/wpt';
+import { ViewHeading } from './ChartParts';
+import { Swatch } from './Overview';
 
-interface ExplorerViewProps {
-  explorerPath: string;
-  setExplorerPath: (path: string) => void;
-  PRODUCTS: string[];
-  pinnedRunIds: string;
-  rawSummaries: Map<string, Record<string, [number, number]>>;
-}
+const PAGE_SIZE = 50;
 
-const ENGINE_SHORT: Record<string, string> = {
-  chrome: 'Chr',
-  edge: 'Edge',
-  firefox: 'FF',
-  safari: 'Saf',
-  ladybird: 'LB',
+const byName = (a: Entry, b: Entry) => Number(a.isFile) - Number(b.isFile) || a.name.localeCompare(b.name);
+const SORTS = {
+  name: { label: 'Name', compare: byName },
+  gap: { label: 'Furthest behind', compare: (a: Entry, b: Entry) => gapToBest(b) - gapToBest(a) || byName(a, b) },
+  failures: { label: 'Most failures', compare: (a: Entry, b: Entry) => ladybirdFailures(b) - ladybirdFailures(a) || byName(a, b) },
 };
+type Sort = keyof typeof SORTS;
 
-const PassBar: React.FC<{ passes: number; total: number; color: string }> = ({ passes, total, color }) => {
-  const pct = total > 0 ? passes / total : 0;
-  const barColor = pct === 1 ? 'var(--ui-success)' : pct === 0 && total > 0 ? 'var(--ui-danger)' : color;
-  const label = total === 0 ? '-' : pct === 1 ? 'OK' : `${Math.round(pct * 100)}%`;
+/** Mounted with key={dir}, so filter and page reset on navigation. */
+export default function ExplorerView({ table, runIds, route }: { table: TestTable; runIds: number[]; route: Route }) {
+  const { dir } = route;
+  const [filter, setFilter] = useState('');
+  const [sort, setSort] = useState<Sort>('name');
+  const [page, setPage] = useState(0);
+  const topRef = useRef<HTMLDivElement>(null);
 
-  return (
-    <div className="flex flex-col items-center w-10 gap-0.5">
-      <div className="w-8 h-1 ui-radius overflow-hidden" style={{ background: 'var(--ui-surface-muted)' }}>
-        <div className="h-full ui-radius transition-all" style={{ width: `${pct * 100}%`, backgroundColor: barColor }} />
-      </div>
-      <span className="text-[8px] font-mono font-bold leading-none" style={{ color: barColor }}>
-        {label}
-      </span>
-    </div>
+  // Opening a folder or page from far down the list should start at its top.
+  useEffect(() => {
+    if (topRef.current && topRef.current.getBoundingClientRect().top < 0) topRef.current.scrollIntoView();
+  }, [dir, page]);
+
+  const entries = useMemo(() => listDirectory(table, dir), [table, dir]);
+  const query = useDeferredValue(filter.trim().toLowerCase());
+  const matches = useMemo(
+    () => entries.filter((entry) => entry.name.toLowerCase().includes(query)).sort(SORTS[sort].compare),
+    [entries, query, sort],
   );
-};
 
-const ExplorerView: React.FC<ExplorerViewProps> = ({
-  explorerPath,
-  setExplorerPath,
-  PRODUCTS,
-  pinnedRunIds,
-  rawSummaries,
-}) => {
-  const { tokens } = useTheme();
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const PAGE_SIZE = 100;
-
-  const engineColors: Record<string, string> = {
-    chrome: tokens.engine.chrome,
-    edge: tokens.engine.edge,
-    firefox: tokens.engine.firefox,
-    safari: tokens.engine.safari,
-    ladybird: tokens.engine.ladybird,
-  };
-
-  const browserNames = PRODUCTS.map((product) => product.split('[')[0]);
-
-  const { entries, isLoading } = useMemo(() => {
-    if (rawSummaries.size === 0) {
-      return { entries: [] as [string, { isFile: boolean; fullPath: string; perBrowser: Record<string, [number, number]> }][], isLoading: true };
-    }
-
-    const prefix = explorerPath === '/' ? '/' : explorerPath;
-
-    const entryMap = new Map<
-      string,
-      {
-        isFile: boolean;
-        fullPath: string;
-        perBrowser: Record<string, [number, number]>;
-      }
-    >();
-
-    for (const browserName of browserNames) {
-      const summary = rawSummaries.get(browserName);
-      if (!summary) {
-        continue;
-      }
-
-      for (const [testPath, [passes, total]] of Object.entries(summary)) {
-        if (!testPath.startsWith(prefix)) {
-          continue;
-        }
-
-        const remaining = testPath.slice(prefix.length);
-        if (!remaining) {
-          continue;
-        }
-
-        const segment = remaining.split('/')[0];
-        const isDir = remaining.split('/').filter(Boolean).length > 1;
-        const key = segment || remaining;
-
-        if (!entryMap.has(key)) {
-          entryMap.set(key, {
-            isFile: !isDir,
-            fullPath: isDir ? `${prefix}${key}/` : testPath,
-            perBrowser: {},
-          });
-        }
-
-        const entry = entryMap.get(key);
-        if (!entry) {
-          continue;
-        }
-
-        if (!entry.perBrowser[browserName]) {
-          entry.perBrowser[browserName] = [0, 0];
-        }
-
-        entry.perBrowser[browserName][0] += passes;
-        entry.perBrowser[browserName][1] += total;
-      }
-    }
-
-    const sortedEntries = Array.from(entryMap.entries()).sort(([aKey, aVal], [bKey, bVal]) => {
-      if (aVal.isFile !== bVal.isFile) {
-        return aVal.isFile ? 1 : -1;
-      }
-      return aKey.localeCompare(bKey);
-    });
-
-    return { entries: sortedEntries, isLoading: false };
-  }, [rawSummaries, explorerPath, browserNames]);
-
-  const filteredEntries = search
-    ? entries.filter(([key]) => key.toLowerCase().includes(search.toLowerCase()))
-    : entries;
-
-  const totalPages = Math.max(1, Math.ceil(filteredEntries.length / PAGE_SIZE));
-  const paginatedEntries = filteredEntries.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
-  const handleNavigate = (path: string) => {
-    setSearch('');
-    setPage(1);
-    setExplorerPath(path);
-  };
-
-  const pathSegments = explorerPath.split('/').filter(Boolean);
-
-  const wptLink = (testPath: string) => {
-    const runParams = pinnedRunIds.split(',').map((id) => `run_id=${id}`).join('&');
-    return `https://wpt.fyi/results${testPath}?${runParams}`;
-  };
+  const pages = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
+  const visible = matches.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const segments = dir.split('/').filter(Boolean);
+  const dirHref = (depth: number) => routeHref({ ...route, dir: depth ? `/${segments.slice(0, depth).join('/')}/` : '/' });
+  const fileHref = (path: string) => `https://wpt.fyi/results${path}?${runIds.map((id) => `run_id=${id}`).join('&')}`;
 
   return (
-    <div className="w-full h-full flex flex-col text-sm ui-text p-4 gap-3">
-      <div className="flex items-center gap-2 shrink-0">
-        <button onClick={() => handleNavigate('/')} className="ui-icon-btn p-1.5">
-          <ChevronLeft className="w-4 h-4" />
-        </button>
+    <div ref={topRef} className="scroll-mt-6">
+      <ViewHeading title="Browse the tests">
+        Pass rates by folder in the latest run. “Behind” is how many more subtests the best other browser passes. Test files open on wpt.fyi.
+      </ViewHeading>
 
-        <div className="flex items-center gap-1 flex-1 overflow-hidden">
-          <span className="text-[10px] font-bold cursor-pointer transition-colors ui-text-subtle" onClick={() => handleNavigate('/')}>
-            wpt
-          </span>
-          {pathSegments.map((segment, index) => (
-            <React.Fragment key={segment + index}>
-              <span className="text-[10px] ui-text-subtle">/</span>
-              <span
-                className="text-[10px] font-bold cursor-pointer transition-colors ui-text-muted truncate"
-                onClick={() => handleNavigate(`/${pathSegments.slice(0, index + 1).join('/')}/`)}
-              >
-                {segment}
-              </span>
-            </React.Fragment>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <nav aria-label="Folder" className="mr-auto flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm">
+          {segments.length > 0 && (
+            <a className="ui-icon-btn mr-1.5" href={dirHref(segments.length - 1)} aria-label="Up one folder" title="Up one folder">
+              <CornerLeftUp className="h-4 w-4" />
+            </a>
+          )}
+          <Crumb href={dirHref(0)} current={segments.length === 0} label="wpt" />
+          {segments.map((segment, index) => (
+            <Fragment key={index}>
+              <span className="ui-text-subtle">/</span>
+              <Crumb href={dirHref(index + 1)} current={index === segments.length - 1} label={segment} />
+            </Fragment>
           ))}
-        </div>
-
-        {isLoading && <Loader2 className="w-4 h-4 animate-spin ui-text-subtle shrink-0" />}
-      </div>
-
-      <div className="shrink-0">
+        </nav>
         <input
-          type="text"
-          placeholder={`Filter ${entries.length} entries...`}
-          value={search}
+          type="search"
+          aria-label="Filter this folder"
+          placeholder={`Filter ${formatInt(entries.length)} items`}
+          value={filter}
           onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
+            setFilter(event.target.value);
+            setPage(0);
           }}
-          className="ui-input w-full px-3 py-1.5 text-xs"
+          className="ui-input w-full px-3 py-2 text-sm sm:w-56"
         />
-      </div>
-
-      <div className="flex items-center justify-between pb-1 shrink-0">
-        <span className="text-[8px] font-black uppercase tracking-widest ui-text-subtle">Test / Directory</span>
-        <div className="flex gap-2">
-          {browserNames.map((name) => (
-            <span
-              key={name}
-              className="text-[8px] font-black uppercase tracking-widest w-10 text-center"
-              style={{ color: engineColors[name] ?? tokens.ui.textSubtle }}
-            >
-              {ENGINE_SHORT[name] ?? name}
-            </span>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-y-auto space-y-1 pb-1" style={{ contain: 'strict', willChange: 'scroll-position' }}>
-        {paginatedEntries.length === 0 && !isLoading && (
-          <div className="ui-text-subtle text-xs text-center py-8">{rawSummaries.size === 0 ? 'Loading summary data...' : 'No results found'}</div>
-        )}
-
-        {paginatedEntries.map(([key, entry]) => (
-          <div
-            key={key}
-            className="ui-list-row flex items-center justify-between px-3 py-2 ui-radius transition-all cursor-pointer group"
-            style={{ minHeight: '38px' }}
-            onClick={() => {
-              if (entry.isFile) {
-                window.open(wptLink(entry.fullPath), '_blank', 'noopener');
-              } else {
-                handleNavigate(entry.fullPath);
-              }
+        <label className="flex items-center gap-2 text-sm ui-text-muted">
+          Sort
+          <select
+            className="ui-control px-3 py-2 text-sm font-semibold"
+            value={sort}
+            onChange={(event) => {
+              setSort(event.target.value as Sort);
+              setPage(0);
             }}
           >
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              {entry.isFile ? (
-                <FileText className="w-3.5 h-3.5 shrink-0 ui-text-subtle" />
-              ) : (
-                <Folder className="w-3.5 h-3.5 shrink-0" style={{ color: tokens.ui.accent }} />
-              )}
-
-              <span className="text-[10px] font-medium ui-text-muted truncate">{key}</span>
-
-              {entry.isFile && <ExternalLink className="w-2.5 h-2.5 ui-text-subtle shrink-0 ml-0.5" />}
-            </div>
-
-            <div className="flex gap-2 shrink-0 ml-2">
-              {browserNames.map((name) => {
-                const [passes, total] = entry.perBrowser[name] ?? [0, 0];
-                return <PassBar key={name} passes={passes} total={total} color={engineColors[name] ?? tokens.ui.textSubtle} />;
-              })}
-            </div>
-          </div>
-        ))}
+            {Object.entries(SORTS).map(([id, { label }]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between py-2 border-t ui-divider shrink-0">
-          <button
-            disabled={page <= 1}
-            onClick={() => setPage(page - 1)}
-            className="ui-icon-btn flex items-center gap-1 px-3 py-1.5 text-[10px] font-black uppercase tracking-widest disabled:opacity-30 disabled:cursor-not-allowed"
-          >
-            <ChevronLeft className="w-3 h-3" /> Prev
+      <table className="w-full table-fixed text-left text-sm tabular-nums">
+        <thead className="text-xs ui-text-subtle">
+          <tr>
+            <th className="py-2 pr-2 font-medium">Name</th>
+            <th className="w-20 py-2 pl-2 text-right font-medium">Behind</th>
+            {ENGINES.map((id) => (
+              <th key={id} className={`w-20 py-2 pl-2 text-right font-medium ${id === 'ladybird' ? '' : 'hidden md:table-cell'}`}>
+                <span className="inline-flex items-center gap-1.5">
+                  <Swatch id={id} />
+                  {ENGINE_LABELS[id]}
+                </span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {visible.map((entry) => {
+            const gap = gapToBest(entry);
+            const Icon = entry.isFile ? FileText : Folder;
+            return (
+              <tr key={entry.path} className="ui-list-row">
+                <td className="relative p-0">
+                  <a
+                    href={entry.isFile ? fileHref(entry.path) : routeHref({ ...route, dir: entry.path })}
+                    {...(entry.isFile && { target: '_blank', rel: 'noopener noreferrer' })}
+                    className="flex items-center gap-2 py-2.5 pr-2 font-medium"
+                    title={entry.name}
+                  >
+                    <Icon className="h-4 w-4 shrink-0 ui-text-subtle" aria-hidden />
+                    <span className="truncate">{entry.name}</span>
+                    {entry.isFile && <ExternalLink className="h-3 w-3 shrink-0 ui-text-subtle" aria-label="Opens wpt.fyi" />}
+                  </a>
+                </td>
+                <td className={`py-2.5 pl-2 text-right ${gap > 0 ? 'font-semibold' : 'ui-text-subtle'}`}>{gap > 0 ? formatInt(gap) : '–'}</td>
+                {ENGINES.map((id, index) => (
+                  <td key={id} className={`py-2.5 pl-2 text-right ${id === 'ladybird' ? 'font-semibold' : 'hidden ui-text-muted md:table-cell'}`}>
+                    {formatPercent(entry.passes[index], entry.totals[index])}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {matches.length === 0 && (
+        <p className="py-10 text-center text-sm ui-text-muted">{query ? `Nothing here matches “${filter.trim()}”.` : 'This folder isn’t in the latest run.'}</p>
+      )}
+
+      {pages > 1 && (
+        <div className="mt-4 flex items-center justify-between text-sm">
+          <button type="button" className="ui-control inline-flex items-center gap-1 px-3 py-2 font-semibold" disabled={page === 0} onClick={() => setPage(page - 1)}>
+            <ChevronLeft className="h-4 w-4" aria-hidden /> Previous
           </button>
-
-          <span className="text-[9px] font-mono ui-text-subtle">
-            {(page - 1) * PAGE_SIZE + 1}-{Math.min(page * PAGE_SIZE, filteredEntries.length)} of {filteredEntries.length}
+          <span className="tabular-nums ui-text-muted">
+            {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, matches.length)} of {formatInt(matches.length)}
           </span>
-
-          <button
-            disabled={page >= totalPages}
-            onClick={() => setPage(page + 1)}
-            className="ui-icon-btn flex items-center gap-1 px-3 py-1.5 text-[10px] font-black uppercase tracking-widest disabled:opacity-30 disabled:cursor-not-allowed"
-          >
-            Next &rsaquo;
+          <button type="button" className="ui-control inline-flex items-center gap-1 px-3 py-2 font-semibold" disabled={page === pages - 1} onClick={() => setPage(page + 1)}>
+            Next <ChevronRight className="h-4 w-4" aria-hidden />
           </button>
         </div>
       )}
     </div>
   );
-};
+}
 
-export default ExplorerView;
+function Crumb({ href, label, current }: { href: string; label: string; current: boolean }) {
+  return current ? (
+    <span className="font-semibold" aria-current="page">
+      {label}
+    </span>
+  ) : (
+    <a className="ui-link" href={href}>
+      {label}
+    </a>
+  );
+}

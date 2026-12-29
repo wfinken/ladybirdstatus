@@ -25,56 +25,47 @@ Ladybird Status is a browser-compatibility dashboard that tracks Ladybird's Web 
 
 ## Features
 
-- Tracks aligned WPT history across all five engines.
-- Highlights Ladybird momentum with per-run gain/loss analysis.
-- Calculates parity percentages against each competitor.
-- Breaks results down by top-level WPT directory coverage.
-- Supports interactive theme presets (style, palette, and mode).
+- Pass rate, ranking and gap for all five engines at a glance.
+- Run-over-run history with 5 to 100 aligned runs.
+- Folder-level view of where Ladybird fails and how far behind it is.
+- Every view and folder has its own URL.
+- Color-blind-safe browser colors, light and dark modes, and optional visual styles.
 
 ## Views
 
-- **Progress**: Multi-browser time-series chart of subtest pass counts.
-- **Momentum**: Ladybird run-over-run deltas with trend context.
-- **Parity**: Radar chart showing Ladybird parity versus each browser.
-- **Sunburst**: Directory-level pass-rate heatmap in radial layout.
-- **Explorer**: Path-based WPT browser with paginated detail lookup.
+- **Progress**: passing subtests over time for every browser.
+- **Momentum**: Ladybird's change between runs, with a 5-run average.
+- **Parity**: how far each browser is ahead of or behind Ladybird over time.
+- **Directories**: sunburst of failures per top-level folder, plus Ladybird's largest gaps.
+- **Explorer**: browse, filter and sort the test tree; files open on wpt.fyi.
 
 ## Data Methodology
 
-Data is fetched from the public [wpt.fyi API](https://wpt.fyi/api) and run summary JSON files (`results_url`).
+Data comes from the public [wpt.fyi API](https://wpt.fyi/api). No API key is required.
 
-1. Fetch aligned SHAs for tracked products.
-2. Select the latest `N` runs (`5`, `25`, `50`, `100`).
-3. Aggregate pass/total counts from summary data for current snapshots.
-4. Build historical trend points from search results, scaled to full result volume.
-5. Pin Explorer queries with `run_ids` to keep folder drill-down consistent.
+1. Fetch the latest `N` aligned SHAs (`5`, `25`, `50`, `100`): revisions that all five browsers ran.
+2. For the newest, load each browser's full summary file. This feeds the overview, Directories and Explorer.
+3. For older runs, total every result from the search endpoint. Totals are exact, not sampled, and are cached in `localStorage` because finished runs never change.
 
-No API key is required.
+Every number uses one counting rule (`countResult` in `src/lib/wpt.ts`): a test without subtests counts as one subtest, matching wpt.fyi.
+Loading and parsing happen in a web worker (`src/lib/wpt.worker.ts`).
 
 ## Tech Stack
 
-- React 19
-- TypeScript
-- Vite 7
-- Tailwind CSS v4
-- Lucide React icons
-- Custom SVG chart rendering
+- React 19, TypeScript, Vite 7, Tailwind CSS v4
+- Lucide React icons, self-hosted Hanken Grotesk
+- Hand-written SVG charts
 
 ## Theme System
 
-The UI supports:
-
-- **Style** presets (visual language)
-- **Palette** presets (color system)
-- **Mode**: `light`, `dark`, `system`
-
-Theme selections persist in `localStorage` under `lbstatus.theme.v2`.
+The theme dialog offers **Style**, **Palette** and **Mode** (`light`, `dark`, `system`), stored in `localStorage` under `lbstatus.theme.v3`.
+Styles and palettes live in `src/theme/themes.ts`.
 
 ## Getting Started
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js 20.19+ or 22.12+
 - npm 10+
 
 ### Install and run
@@ -92,6 +83,7 @@ App URL (default): `http://localhost:5173`
 - `npm run build`: Type-check and create production build
 - `npm run preview`: Preview production build locally
 - `npm run lint`: Run ESLint
+- `npm test`: Run unit tests
 
 ## Deployment
 
@@ -101,7 +93,7 @@ Build static assets:
 npm run build
 ```
 
-Deploy the generated `dist/` directory to any static host.
+Deploy the generated `dist/` directory to any static host. Pushes to `main` deploy to GitHub Pages after lint and tests pass.
 
 ## Repository
 
